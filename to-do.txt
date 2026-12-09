@@ -1,0 +1,7 @@
+use 3d-card for artifact
+navbar, use floating dock 
+landing-page, encrypted text component
+add progress component for showing progress
+background-cubes
+
+use toggle for in artifact : npx shadcn@latest add toggle
