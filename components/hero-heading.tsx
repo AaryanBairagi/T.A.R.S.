@@ -32,7 +32,7 @@ export function HeroHeading({ name = PLACEHOLDER_NAME }: { name?: string }) {
           text={question}
           encryptedClassName="text-neutral-400 dark:text-neutral-500"
           revealedClassName="text-neutral-900 dark:text-white"
-          revealDelayMs={100}
+          revealDelayMs={80}
         />
       )}
     </h1>
