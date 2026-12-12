@@ -5,7 +5,6 @@ import { HeroHeading } from "@/components/hero-heading";
 
 export default function HomePage() {
   return (
-    // `relative` lets the background fill this box; `isolate` keeps its -z-10 inside this page.
     <main className="relative isolate flex min-h-dvh flex-col overflow-hidden bg-white font-mono text-neutral-900 dark:bg-black dark:text-neutral-100">
       <CubesBackground />
       <Navbar />

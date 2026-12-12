@@ -9,11 +9,15 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from "react";
+import Link from "next/link";
+import { useAuth } from "@clerk/nextjs";
 import { ArrowUp, FileText, Mic, Plus, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useSpeechDictation } from "@/hooks/use-speech-dictation";
 
+
 const MAX_TEXTAREA_HEIGHT = 200; // px — past this, the text area scrolls instead of growing
+const LOGIN_PROMPT_MS = 3000; // how long the "log in first" popup stays up
 
 type ComposerProps = {
   placeholder?: string;
@@ -26,6 +30,26 @@ export function Composer({ placeholder = "Ask anything", onSubmit }: ComposerPro
   const [files, setFiles] = useState<File[]>([]);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const { isLoaded, isSignedIn } = useAuth();
+  const [showLoginPrompt, setShowLoginPrompt] = useState(false);
+  const loginPromptTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  /**
+   * Gate for every action in the composer. Returns true only for a signed-in user;
+   * for anyone else it flashes the "log in first" popup. While Clerk is still loading
+   * it does nothing, so signed-in users never see the popup by mistake.
+   */
+  function requireSignIn() {
+    if (!isLoaded) return false;
+    if (isSignedIn) return true;
+    setShowLoginPrompt(true);
+    clearTimeout(loginPromptTimer.current);
+    loginPromptTimer.current = setTimeout(() => setShowLoginPrompt(false), LOGIN_PROMPT_MS);
+    return false;
+  }
+
+  useEffect(() => () => clearTimeout(loginPromptTimer.current), []);
 
   const dictation = useSpeechDictation({
     onFinalText: (text) => setMessage((prev) => joinText(prev, text)),
@@ -43,8 +67,14 @@ export function Composer({ placeholder = "Ask anything", onSubmit }: ComposerPro
     el.style.height = `${Math.min(el.scrollHeight, MAX_TEXTAREA_HEIGHT)}px`;
   }, [shownText]);
 
+  // Signing out mid-dictation turns the mic off.
+  const { stop: stopDictation } = dictation;
+  useEffect(() => {
+    if (isLoaded && !isSignedIn) stopDictation();
+  }, [isLoaded, isSignedIn, stopDictation]);
+
   function send() {
-    if (!canSend) return;
+    if (!canSend || !requireSignIn()) return;
     dictation.stop();
     const text = message.trim();
     if (onSubmit) onSubmit(text, files);
@@ -67,7 +97,13 @@ export function Composer({ placeholder = "Ask anything", onSubmit }: ComposerPro
     }
   }
 
+  function handleTextChange(e: ChangeEvent<HTMLTextAreaElement>) {
+    if (!requireSignIn()) return; // typing is ignored until the user logs in
+    setMessage(e.target.value);
+  }
+
   function handleFilesPicked(e: ChangeEvent<HTMLInputElement>) {
+    if (!requireSignIn()) return;
     const picked = Array.from(e.target.files ?? []);
     setFiles((prev) => [...prev, ...picked]);
     e.target.value = ""; // lets you pick the same file again
@@ -87,7 +123,24 @@ export function Composer({ placeholder = "Ask anything", onSubmit }: ComposerPro
           : "Enter to send · Shift + Enter for a new line";
 
   return (
-    <form onSubmit={handleSubmit} className="w-full max-w-3xl">
+    <form onSubmit={handleSubmit} className="relative w-full max-w-3xl">
+      {/* "Log in first" popup — floats above the composer for a few seconds */}
+      {showLoginPrompt && (
+        <div
+          role="alert"
+          className="absolute bottom-full left-1/2 mb-3 flex -translate-x-1/2 animate-in items-center gap-3 
+          rounded-xl border dark:border-black/10 dark:bg-white py-2 pr-1.5 pl-4 text-sm whitespace-nowrap dark:text-neutral-700 shadow-lg fade-in slide-in-from-bottom-1 border-white/10 bg-neutral-900 text-neutral-200"
+        >
+          Please log in first to use T.A.R.S.
+          {/* <Link
+            href="/login"
+            className="rounded-full bg-neutral-900 px-3 py-1 text-xs font-medium text-white transition-colors hover:bg-neutral-700 dark:bg-white dark:text-black dark:hover:bg-neutral-200"
+          >
+            Log in
+          </Link> */}
+        </div>
+      )}
+
       <div className="rounded-[28px] border border-black/10 bg-white/80 shadow-[0_24px_60px_-20px_rgba(0,0,0,0.25)] backdrop-blur-xl transition-colors focus-within:border-black/20 dark:border-white/10 dark:bg-neutral-950/75 dark:shadow-[0_24px_60px_-20px_rgba(0,0,0,0.9)] dark:focus-within:border-white/20">
         {/* Attached files */}
         {files.length > 0 && (
@@ -114,7 +167,7 @@ export function Composer({ placeholder = "Ask anything", onSubmit }: ComposerPro
 
         <div className="flex items-end gap-1.5 p-2.5">
           {/* Left — plus (attach files) */}
-          <IconButton label="Add files" onClick={() => fileInputRef.current?.click()}>
+          <IconButton label="Add files" onClick={() => requireSignIn() && fileInputRef.current?.click()}>
             <Plus className="size-5 " />
           </IconButton>
           <input ref={fileInputRef} type="file" multiple hidden onChange={handleFilesPicked} />
@@ -125,7 +178,7 @@ export function Composer({ placeholder = "Ask anything", onSubmit }: ComposerPro
             rows={1}
             value={shownText}
             readOnly={dictation.isListening}
-            onChange={(e) => setMessage(e.target.value)}
+            onChange={handleTextChange}
             onKeyDown={handleKeyDown}
             placeholder={dictation.isListening ? "Listening…" : placeholder}
             aria-label="Message"
@@ -142,7 +195,7 @@ export function Composer({ placeholder = "Ask anything", onSubmit }: ComposerPro
                   ? "Stop dictation"
                   : "Start dictation"
             }
-            onClick={dictation.toggle}
+            onClick={() => requireSignIn() && dictation.toggle()}
             disabled={!dictation.isSupported}
             active={dictation.isListening}
           >
