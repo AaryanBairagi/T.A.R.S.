@@ -14,10 +14,12 @@ import { useAuth } from "@clerk/nextjs";
 import { ArrowUp, FileText, Mic, Plus, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useSpeechDictation } from "@/hooks/use-speech-dictation";
-
+import { uploadDocument } from "@/lib/upload-document";
 
 const MAX_TEXTAREA_HEIGHT = 200; // px — past this, the text area scrolls instead of growing
 const LOGIN_PROMPT_MS = 3000; // how long the "log in first" popup stays up
+
+
 
 type ComposerProps = {
   placeholder?: string;
@@ -28,6 +30,8 @@ type ComposerProps = {
 export function Composer({ placeholder = "Ask anything", onSubmit }: ComposerProps) {
   const [message, setMessage] = useState("");
   const [files, setFiles] = useState<File[]>([]);
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploadStatus, setUploadStatus] = useState("");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -73,15 +77,37 @@ export function Composer({ placeholder = "Ask anything", onSubmit }: ComposerPro
     if (isLoaded && !isSignedIn) stopDictation();
   }, [isLoaded, isSignedIn, stopDictation]);
 
-  function send() {
-    if (!canSend || !requireSignIn()) return;
+  async function send() {
+    if (!canSend || isUploading || !requireSignIn()) return;
+
     dictation.stop();
     const text = message.trim();
-    if (onSubmit) onSubmit(text, files);
-    else console.log("send →", { text, files });
-    setMessage("");
-    setFiles([]);
-    textareaRef.current?.focus();
+
+    if (onSubmit || files.length === 0) {
+      if (onSubmit) onSubmit(text, files);
+      else console.log("send →", { text, files });
+
+      setMessage("");
+      setFiles([]);
+      setUploadStatus("");
+      textareaRef.current?.focus();
+      return;
+    }
+
+    setIsUploading(true);
+
+    try {
+      for (const file of files) {
+        setUploadStatus(`Sending ${file.name}…`);
+        const receipt = await uploadDocument(file);
+        setFiles((current) => current.filter((item) => item !== file));
+        setUploadStatus(`API received ${receipt.filename} (${receipt.size_bytes} bytes).`);
+      }
+    } catch (error) {
+      setUploadStatus(error instanceof Error ? error.message : "Upload failed.");
+    } finally {
+      setIsUploading(false);
+    }
   }
 
   function handleSubmit(e: FormEvent<HTMLFormElement>) {
@@ -208,7 +234,7 @@ export function Composer({ placeholder = "Ask anything", onSubmit }: ComposerPro
           {/* Right — send (vertical arrow) */}
           <button
             type="submit"
-            disabled={!canSend}
+            disabled={!canSend || isUploading}
             aria-label="Send message"
             className="flex size-9 shrink-0 items-center justify-center rounded-full bg-neutral-900 text-white transition-colors hover:bg-neutral-700 disabled:cursor-not-allowed disabled:bg-black/10 disabled:text-black/30 dark:bg-white dark:text-black dark:hover:bg-neutral-200 dark:disabled:bg-white/10 dark:disabled:text-white/30"
           >
@@ -218,7 +244,7 @@ export function Composer({ placeholder = "Ask anything", onSubmit }: ComposerPro
       </div>
 
       <p aria-live="polite" className="mt-3 text-center text-xs text-neutral-500">
-        {status}
+        {uploadStatus || status}
       </p>
     </form>
   );
