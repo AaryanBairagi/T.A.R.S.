@@ -35,7 +35,7 @@ export function Composer({ placeholder = "Ask anything", onSubmit }: ComposerPro
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const { isLoaded, isSignedIn } = useAuth();
+  const { isLoaded, isSignedIn, getToken } = useAuth();
   const [showLoginPrompt, setShowLoginPrompt] = useState(false);
   const loginPromptTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -99,7 +99,8 @@ export function Composer({ placeholder = "Ask anything", onSubmit }: ComposerPro
     try {
       for (const file of files) {
         setUploadStatus(`Sending ${file.name}…`);
-        const receipt = await uploadDocument(file);
+        const token = await getToken();
+        const receipt = await uploadDocument(file, token);
         setFiles((current) => current.filter((item) => item !== file));
         setUploadStatus(`API received ${receipt.filename} (${receipt.size_bytes} bytes).`);
       }
