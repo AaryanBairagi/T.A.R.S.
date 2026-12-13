@@ -1,11 +1,10 @@
-const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
-
-export async function uploadDocument(file: File) {
+export async function uploadDocument(file: File, token: string | null) {
   const form = new FormData();
   form.append("file", file);
 
-  const response = await fetch(`${apiUrl}/documents`, {
+  const response = await fetch("/api/documents", {
     method: "POST",
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
     body: form,
   });
 
@@ -13,5 +12,5 @@ export async function uploadDocument(file: File) {
     throw new Error(`Upload failed (HTTP ${response.status})`);
   }
 
-  return response.json();
+  return response.json() as Promise<{ filename: string; size_bytes: number }>;
 }
