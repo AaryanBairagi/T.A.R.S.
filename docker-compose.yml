@@ -1,0 +1,31 @@
+# docker compose up --build   ->  Redis + API + worker (the database stays on Neon)
+
+services:
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+  api:
+    build: ./backend
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    env_file: .env
+    environment:
+      REDIS_URL: redis://redis:6379 # inside Docker, Redis is at "redis", not localhost
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/code # your edits show up without a rebuild
+    depends_on:
+      - redis
+
+  worker:
+    build: ./backend
+    command: arq workers.main.WorkerSettings
+    env_file: .env
+    environment:
+      REDIS_URL: redis://redis:6379
+    volumes:
+      - ./backend:/code
+    depends_on:
+      - redis
